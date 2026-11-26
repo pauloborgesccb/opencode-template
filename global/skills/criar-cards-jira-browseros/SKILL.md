@@ -84,4 +84,6 @@ Não tente `fetch` de `127.0.0.1` de dentro da página do Jira: fica pendurado p
 - `window.__X` sumindo entre chamadas de `page.evaluate`: mundo isolado, use CDP
 - Épico criado sem `Rótulo Epic`: some do painel do board classic
 - Buscar o card em Sprints ativos quando ele é épico: ele nunca estará lá
+- `window.__mk(md)` já devolve o documento completo `{type:'doc', version:1, content:[...]}`. Envolver o retorno em outro objeto doc dá 400 `não é um conteúdo válido do formato ADF`
+- Transporte sem servidor HTTP: `browser.open('file:///<caminho>.json')`, leia com `Runtime.evaluate` dentro do `run` e injete na aba do Jira sem passar o conteúdo pelo contexto
 - Sessão do BrowserOS trocando de id no meio do trabalho: refaça `tabs list` e pegue as páginas com `ownership: mine`

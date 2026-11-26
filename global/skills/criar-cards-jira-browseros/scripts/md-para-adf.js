@@ -1,4 +1,8 @@
 /*
+ * Devolve o documento ADF completo, no formato {type:'doc', version:1, content:[...]}.
+ * Mande esse retorno direto no campo description; envolver de novo num objeto doc
+ * resulta em 400 'nao e um conteudo valido do formato ADF'.
+ *
  * Converte markdown simples em ADF (Atlassian Document Format), que é o formato
  * aceito pelo campo description da API v3 do Jira.
  *
@@ -49,7 +53,7 @@ window.__mk = function (md) {
         out.push({
           type: 'bulletList',
           content: rows.map(function (r) {
-            return window.__li(r.map(function (c, ix) { return ix === 0 ? '**' + c + '**' : c; }).join(' — '));
+            return window.__li(r.map(function (c, ix) { return ix === 0 ? '**' + c + '**' : c; }).join(': '));
           })
         });
       }
