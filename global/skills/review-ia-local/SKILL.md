@@ -1,6 +1,6 @@
 ---
 name: review-ia-local
-description: "Roda localmente o mesmo code review por IA que a CI executa no pull request, com as regras lidas direto de <org>/ci-workflows e a saida no mesmo formato do card e dos comentarios inline do GitHub. Use quando pedirem para revisar o codigo antes de abrir o pull request, prever o que o review automatico vai apontar, rodar o review local, ou quando perguntarem onde ficam as regras desse review."
+description: "Roda localmente o mesmo code review por IA que a CI executa no pull request, com as regras lidas direto de <org>/ci-workflows e a saida no formato padronizado do GitHub ou em bloco unico de texto, a escolha do usuario. Use quando pedirem para revisar o codigo antes de abrir o pull request, prever o que o review automatico vai apontar, rodar o review local, ou quando perguntarem onde ficam as regras desse review."
 ---
 
 # Review por IA local
@@ -43,6 +43,28 @@ falta; nao invente regras nem use um prompt de memoria.
 O modo agente da uma analise fiel as regras, mas nao e byte a byte o que o modelo da CI diria.
 Diga isso ao usuario quando ele comparar os dois.
 
+## Dois formatos de saida
+
+**Pergunte ao usuario qual formato ele quer antes de renderizar**, nestas palavras:
+
+> Formato padronizado, igual ao que o GitHub exibe, ou tradicional, em bloco unico de texto?
+
+Se ele nao responder ou nao tiver preferencia, use `github`.
+
+| Formato | `--formato` | O que sai |
+|---|---|---|
+| padronizado | `github` (padrao) | o card como a CI publica no pull request, **sem** os achados ancorados dentro dele, e depois o corpo exato de cada comentario inline, na ordem em que o modelo devolveu, cada um terminando no marcador `review-ia-achado:<digital>` |
+| tradicional | `tradicional` | bloco unico: o card com os achados ancorados no meio, reordenados por severidade, sem marcador de digital |
+
+Aceita tambem `padrao` e `gh` para o primeiro, `texto` para o segundo.
+
+No padronizado o corpo de cada achado e byte a byte o que a CI mandaria para a API de reviews,
+inclusive a impressao digital, que e o sha1 de `severidade|arquivo|titulo`. A unica coisa que nao
+da para reproduzir e o link da execucao da CI, que local nao existe: no lugar dele o rodape diz de
+onde vieram as regras. O `head` do rodape e o HEAD local.
+
+Nao converta um formato no outro a mao. Rode o `render` de novo com o outro `--formato`.
+
 ## Modo agente, passo a passo
 
 Node 20 ou superior. Se o projeto fixa versao, use a skill de version managers antes.
@@ -53,8 +75,10 @@ Node 20 ou superior. Se o projeto fixa versao, use a skill de version managers a
    node $SKILL/scripts/review-local.mjs prompt
    ```
 
-   Sem opcao, a faixa e `origin/main...HEAD`, igual a baseline da CI. Use `--base origin/develop`
-   para outra base, `--staged` para o que esta no index ou `--working` para a arvore de trabalho.
+   Sem opcao, a faixa e `origin/main...HEAD`. A CI usa a base real do pull request, e o workflow
+   dispara em pull request para `develop`, `staging` e `main`: em pull request de promocao passe
+   `--base origin/develop` ou `--base origin/staging`, senao o diff local e outro diff. Use
+   `--staged` para o que esta no index ou `--working` para a arvore de trabalho.
    Saem tres arquivos em `.git/review-ia/`: `prompt-sistema.md`, `prompt-usuario.md` e
    `contexto.json`.
 
@@ -84,10 +108,10 @@ Node 20 ou superior. Se o projeto fixa versao, use a skill de version managers a
 
    Lista vazia e resposta valida e esperada quando nao ha problema.
 
-4. Renderize no formato do GitHub e mostre a saida ao usuario como ela sai:
+4. Renderize no formato que o usuario escolheu e mostre a saida como ela sai:
 
    ```bash
-   node $SKILL/scripts/review-local.mjs render .git/review-ia/achados.json
+   node $SKILL/scripts/review-local.mjs render .git/review-ia/achados.json --formato github
    ```
 
    O script ancora cada achado numa linha que o GitHub aceitaria como comentario; o que nao tem
@@ -100,7 +124,7 @@ mesmo. Depois dela, voce pode comentar em texto corrido o que faria primeiro.
 ## Modo ia
 
 ```bash
-OPENROUTER_API_KEY=... node $SKILL/scripts/review-local.mjs ia
+OPENROUTER_API_KEY=... node $SKILL/scripts/review-local.mjs ia --formato github
 ```
 
 Mesmo modelo, mesma temperatura, mesmo `max_tokens` e mesmo tratamento de resposta cortada da
@@ -112,6 +136,7 @@ imprima a chave.
 
 | Opcao | Efeito |
 |---|---|
+| `--formato <github\|tradicional>` | formato da saida, padrao `github` |
 | `--base <ref>` | base da faixa, padrao `origin/main` (cai para `main`, `origin/master`, `master`) |
 | `--staged` | revisa `git diff --cached` |
 | `--working` | revisa `git diff HEAD` |

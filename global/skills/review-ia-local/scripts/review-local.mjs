@@ -11,16 +11,26 @@
 //   ia                chama o OpenRouter (precisa de OPENROUTER_API_KEY) e imprime o card
 //   render <json>     monta o card a partir de um JSON de achados ja produzido
 //
-// Opcoes: --base <ref> | --staged | --working | --max-bytes <n> | --modelo <id> | --saida <dir> | --json
+// Opcoes: --formato <github|tradicional> | --base <ref> | --staged | --working
+//         | --max-bytes <n> | --modelo <id> | --saida <dir> | --json
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join, dirname } from 'node:path'
 
 const ARQUIVO_REGRAS = '.github/actions/review-ia/review-ia.mjs'
 const REF_CI = process.env.REVIEW_IA_REF || 'v1'
 const MARCADOR_CARD = '<!-- review-ia -->'
+const MARCADOR_ACHADO = 'review-ia-achado'
+
+// github reproduz o que o pull request exibe: card e comentario inline separados.
+// tradicional e o bloco unico de texto, com os achados dentro do card.
+const FORMATOS = {
+  github: 'github', padronizado: 'github', padrao: 'github', gh: 'github',
+  tradicional: 'tradicional', texto: 'tradicional',
+}
 
 const SEVERIDADES = {
   BLOCKING: { emoji: '🔴', ordem: 0 },
@@ -45,7 +55,7 @@ const tentar = (fn, padrao = null) => { try { return fn() } catch { return padra
 // ---------------------------------------------------------------- argumentos
 
 function lerArgumentos(argv) {
-  const o = { comando: argv[0] || 'ia', alvo: null, base: null, modo: 'faixa', maxBytes: 180000, modelo: null, saida: null, json: false }
+  const o = { comando: argv[0] || 'ia', alvo: null, base: null, modo: 'faixa', maxBytes: 180000, modelo: null, saida: null, json: false, formato: 'github' }
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--base') o.base = argv[++i]
@@ -55,6 +65,11 @@ function lerArgumentos(argv) {
     else if (a === '--modelo') o.modelo = argv[++i]
     else if (a === '--saida') o.saida = argv[++i]
     else if (a === '--json') o.json = true
+    else if (a === '--formato') {
+      const v = String(argv[++i] || '').toLowerCase()
+      if (!FORMATOS[v]) { console.error(`formato desconhecido: ${v}. Use github ou tradicional`); process.exit(1) }
+      o.formato = FORMATOS[v]
+    }
     else if (!a.startsWith('--')) o.alvo = a
     else { console.error(`opcao desconhecida: ${a}`); process.exit(1) }
   }
@@ -72,8 +87,9 @@ function dadosDoRepo() {
   const org = m ? m[1] : 'credsolaris'
   const nome = m ? m[2] : raiz.split('/').pop()
   const branch = tentar(() => git(['rev-parse', '--abbrev-ref', 'HEAD']).trim(), 'HEAD')
+  const headSha = tentar(() => git(['rev-parse', 'HEAD']).trim(), '')
 
-  return { raiz, org, nome, repositorio: `${org}/${nome}`, branch }
+  return { raiz, org, nome, repositorio: `${org}/${nome}`, branch, headSha }
 }
 
 function baseAutomatica() {
@@ -335,26 +351,39 @@ async function pedirRevisao(sistema, prompt, modelo, repositorio) {
 
 // ---------------------------------------------------------------- card
 
-function corpoDoAchado(a, linha) {
+// A impressao digital do achado, igual a da CI, para o corpo do comentario inline
+// sair byte a byte o mesmo que o pull request recebe.
+const digital = (a) =>
+  createHash('sha1')
+    .update(`${a.severidade}|${a.arquivo}|${(a.titulo || '').toLowerCase().trim()}`)
+    .digest('hex')
+    .slice(0, 12)
+
+// Sem `marca` sai o corpo do formato tradicional; com `marca` sai o corpo exato do
+// comentario inline da CI, que termina no marcador de dedupe.
+function corpoDoAchado(a, linha, marca) {
   const sev = SEVERIDADES[a.severidade] || SEVERIDADES.SUGGESTION
   const categoria = CATEGORIAS.includes(a.categoria) ? a.categoria : 'correctness'
   const partes = [`${sev.emoji} **${a.severidade}: ${a.titulo}**`, '', a.detalhe]
   if (a.sugestao) partes.push('', `**Sugestao:** ${a.sugestao}`)
   partes.push('', `_Categoria: ${categoria}_`)
-  partes.push('', `📍 \`${a.arquivo}${linha ? ':' + linha : ''}\``)
+  partes.push('', `\u{1F4CD} \`${a.arquivo}${linha ? ':' + linha : ''}\``)
+  if (marca) partes.push('', `<!-- ${MARCADOR_ACHADO}:${marca} -->`)
   return partes.join('\n')
 }
 
-function montarSaida({ repo, analise, coletado, uso, modelo, origem }) {
+function classificar(analise) {
   const achados = Array.isArray(analise.achados) ? analise.achados : []
   const contagem = { BLOCKING: 0, SUGGESTION: 0, NIT: 0, QUESTION: 0 }
   for (const a of achados) {
     if (contagem[a.severidade] === undefined) a.severidade = 'SUGGESTION'
     contagem[a.severidade]++
   }
-  achados.sort((x, y) => (SEVERIDADES[x.severidade]?.ordem ?? 1) - (SEVERIDADES[y.severidade]?.ordem ?? 1))
+  return { achados, contagem }
+}
 
-  const mapa = mapearLinhasComentaveis(coletado.diff)
+function separarPorAncora(achados, diff) {
+  const mapa = mapearLinhasComentaveis(diff)
   const comLinha = []
   const semPosicao = []
   for (const a of achados) {
@@ -362,52 +391,113 @@ function montarSaida({ repo, analise, coletado, uso, modelo, origem }) {
     if (linha) comLinha.push({ a, linha })
     else semPosicao.push(a)
   }
+  return { comLinha, semPosicao }
+}
 
+// Cabecalho comum aos dois formatos: marcador, titulo, veredito, resumo e tabela.
+function cabecalho(repo, analise, contagem, truncado) {
   const veredito = contagem.BLOCKING > 0
-    ? `🛑 ${contagem.BLOCKING} bloqueio${contagem.BLOCKING > 1 ? 's' : ''}`
-    : '✅ Sem bloqueios'
+    ? `\u{1F6D1} ${contagem.BLOCKING} bloqueio${contagem.BLOCKING > 1 ? 's' : ''}`
+    : '\u2705 Sem bloqueios'
 
   const linhas = [
     MARCADOR_CARD,
-    `## 🤖 Review automatico · ${repo.org}`,
+    `## \u{1F916} Review automatico \u00b7 ${repo.org}`,
     '',
     `**Veredito:** ${veredito}`,
     '',
     analise.resumo || 'Sem resumo.',
   ]
-  if (coletado.truncado) linhas.push('', '> O diff foi truncado por tamanho, a revisao e parcial.')
+  if (truncado) linhas.push('', '> O diff foi truncado por tamanho, a revisao e parcial.')
 
   linhas.push(
     '',
     '| Severidade | Qtd |',
     '|---|---|',
     ...Object.entries(SEVERIDADES).map(([nome, s]) => `| ${s.emoji} ${nome} | ${contagem[nome]} |`),
-    '',
-    `Threads: ${comLinha.length} inline, ${semPosicao.length} sem posicao.`,
   )
+  return linhas
+}
+
+function blocoSemPosicao(semPosicao) {
+  if (!semPosicao.length) return []
+  const linhas = ['', '<details><summary>Achados sem linha no diff</summary>', '']
+  for (const a of semPosicao) {
+    const sev = SEVERIDADES[a.severidade] || SEVERIDADES.SUGGESTION
+    linhas.push(`- ${sev.emoji} **${a.severidade}: ${a.titulo}** \u00b7 \u{1F4CD} \`${a.arquivo}${a.linha ? ':' + a.linha : ''}\` \u00b7 _${a.categoria || 'correctness'}_`)
+    if (a.detalhe) linhas.push(`  ${a.detalhe}`)
+  }
+  linhas.push('', '</details>')
+  return linhas
+}
+
+// Formato github: o card sai como a CI publica, sem os achados ancorados dentro
+// dele, e cada achado ancorado sai depois com o corpo exato do comentario inline.
+// Nao reordena, porque a CI publica na ordem que o modelo devolveu. A unica coisa
+// que nao da para reproduzir e o link da execucao, que local nao existe.
+function montarGithub({ repo, analise, coletado, uso, modelo, origem }) {
+  const { achados, contagem } = classificar(analise)
+  const { comLinha, semPosicao } = separarPorAncora(achados, coletado.diff)
+
+  const linhas = cabecalho(repo, analise, contagem, coletado.truncado)
+  linhas.push('', `Threads: ${comLinha.length} inline, ${semPosicao.length} sem posicao, 0 ja existentes.`)
+  linhas.push(...blocoSemPosicao(semPosicao))
+
+  const custo = uso && uso.cost !== undefined ? `${Number(uso.cost).toFixed(4)} USD` : 'nao informado'
+  const curto = modelo ? String(modelo).replace(/^.*\//, '') : 'nao informado'
+  const entrada = uso && uso.prompt_tokens !== undefined ? uso.prompt_tokens : '?'
+  const saida = uso && uso.completion_tokens !== undefined ? uso.completion_tokens : '?'
+
+  linhas.push(
+    '',
+    `_Modelo \`${curto}\` \u00b7 custo ${custo} \u00b7 ${entrada} tokens de entrada, ${saida} de saida \u00b7 head \`${(repo.headSha || '').slice(0, 8) || 'sem head'}\`_`,
+    '',
+    `_Nao substitui o review humano. Review local pelas regras de \`${origem}\`, sem execucao na CI._`,
+  )
+
+  if (comLinha.length) {
+    linhas.push('', `${'='.repeat(22)} comentarios inline ${'='.repeat(22)}`)
+    comLinha.forEach(({ a, linha }, i) => {
+      linhas.push(
+        '',
+        `--- ${i + 1}/${comLinha.length} \u00b7 ${a.arquivo}:${linha} \u00b7 RIGHT ---`,
+        '',
+        corpoDoAchado(a, linha, digital(a)),
+      )
+    })
+  }
+
+  return { texto: linhas.join('\n'), contagem }
+}
+
+// Formato tradicional: bloco unico, achados ancorados dentro do card e reordenados
+// por severidade.
+function montarTradicional({ repo, analise, coletado, uso, modelo, origem }) {
+  const { achados, contagem } = classificar(analise)
+  achados.sort((x, y) => (SEVERIDADES[x.severidade]?.ordem ?? 1) - (SEVERIDADES[y.severidade]?.ordem ?? 1))
+  const { comLinha, semPosicao } = separarPorAncora(achados, coletado.diff)
+
+  const linhas = cabecalho(repo, analise, contagem, coletado.truncado)
+  linhas.push('', `Threads: ${comLinha.length} inline, ${semPosicao.length} sem posicao.`)
 
   for (const { a, linha } of comLinha) {
     linhas.push('', '---', '', corpoDoAchado(a, linha))
   }
 
-  if (semPosicao.length) {
-    linhas.push('', '<details><summary>Achados sem linha no diff</summary>', '')
-    for (const a of semPosicao) {
-      const sev = SEVERIDADES[a.severidade] || SEVERIDADES.SUGGESTION
-      linhas.push(`- ${sev.emoji} **${a.severidade}: ${a.titulo}** · 📍 \`${a.arquivo}${a.linha ? ':' + a.linha : ''}\` · _${a.categoria || 'correctness'}_`)
-      if (a.detalhe) linhas.push(`  ${a.detalhe}`)
-    }
-    linhas.push('', '</details>')
-  }
+  linhas.push(...blocoSemPosicao(semPosicao))
 
   const rodape = [`regras de \`${origem}\``]
   if (modelo) rodape.unshift(`modelo \`${String(modelo).replace(/^.*\//, '')}\``)
   if (uso && uso.cost !== undefined) rodape.push(`custo ${Number(uso.cost).toFixed(4)} USD`)
   if (uso && uso.prompt_tokens !== undefined) rodape.push(`${uso.prompt_tokens} tokens de entrada, ${uso.completion_tokens ?? '?'} de saida`)
 
-  linhas.push('', `_Review local · ${rodape.join(' · ')} · nao substitui o review humano nem o check do pull request_`)
+  linhas.push('', `_Review local \u00b7 ${rodape.join(' \u00b7 ')} \u00b7 nao substitui o review humano nem o check do pull request_`)
 
   return { texto: linhas.join('\n'), contagem }
+}
+
+function montarSaida(dados) {
+  return dados.formato === 'tradicional' ? montarTradicional(dados) : montarGithub(dados)
 }
 
 // ---------------------------------------------------------------- principal
@@ -438,7 +528,8 @@ async function principal() {
     writeFileSync(join(saida, 'prompt-usuario.md'), prompt)
     writeFileSync(join(saida, 'contexto.json'), JSON.stringify({
       repositorio: repo.repositorio, branch: repo.branch, base: opcoes.base, modo: opcoes.modo,
-      origemDasRegras: regras.origem, bytesDoDiff: coletado.diff.length, truncado: coletado.truncado,
+      origemDasRegras: regras.origem, formato: opcoes.formato,
+      bytesDoDiff: coletado.diff.length, truncado: coletado.truncado,
     }, null, 2))
     console.log(`${join(saida, 'prompt-sistema.md')}\n${join(saida, 'prompt-usuario.md')}\n${join(saida, 'contexto.json')}`)
     console.log(`diff com ${coletado.diff.length} bytes, regras de ${regras.origem}${coletado.truncado ? ', truncado' : ''}`)
@@ -448,7 +539,7 @@ async function principal() {
   if (opcoes.comando === 'render') {
     if (!opcoes.alvo) { console.error('uso: render <achados.json>'); process.exit(1) }
     const analise = JSON.parse(readFileSync(opcoes.alvo, 'utf8'))
-    const { texto, contagem } = montarSaida({ repo, analise, coletado, origem: regras.origem })
+    const { texto, contagem } = montarSaida({ repo, analise, coletado, origem: regras.origem, formato: opcoes.formato })
     console.log(opcoes.json ? JSON.stringify({ analise, contagem }, null, 2) : texto)
     process.exit(contagem.BLOCKING > 0 ? 1 : 0)
   }
@@ -463,7 +554,7 @@ async function principal() {
   const modelo = opcoes.modelo || process.env.MODELO_REVIEW_IA || 'anthropic/claude-sonnet-5.5'
   const prompt = montarPrompt(repo, opcoes, coletado)
   const { analise, uso, modelo: usado } = await pedirRevisao(regras.sistema, prompt, modelo, repo.repositorio)
-  const { texto, contagem } = montarSaida({ repo, analise, coletado, uso, modelo: usado, origem: regras.origem })
+  const { texto, contagem } = montarSaida({ repo, analise, coletado, uso, modelo: usado, origem: regras.origem, formato: opcoes.formato })
   console.log(opcoes.json ? JSON.stringify({ analise, contagem, uso }, null, 2) : texto)
   process.exit(contagem.BLOCKING > 0 ? 1 : 0)
 }
