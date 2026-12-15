@@ -1,10 +1,10 @@
 ---
 description: Lint, checagem de tipos e análise estática do código alterado. NÃO executa testes (isso é do tester)
+name: qualidade
 mode: subagent
-tools:
-  write: false
-  edit: false
+disallowedTools: Write, Edit, NotebookEdit
 permission:
+  edit: deny
   bash:
     "*": ask
     "npm run lint*": allow

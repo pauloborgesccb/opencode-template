@@ -1,10 +1,10 @@
 ---
 description: Executa o que foi implementado para provar que funciona de verdade, com casos reais
+name: tester
 mode: subagent
-tools:
-  write: false
-  edit: false
+disallowedTools: Write, Edit, NotebookEdit
 permission:
+  edit: deny
   bash:
     "*": ask
     "npm run*": allow

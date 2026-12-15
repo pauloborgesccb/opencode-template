@@ -100,6 +100,20 @@ bili plugin install opencode
 
 Também funciona no Claude Code (`bili plugin install claude`) e em outros clients; ver [CLIENTS.md](https://github.com/ranxianglei/billion-context/blob/master/CLIENTS.md). Atenção: a aba Code do Claude Desktop ignora o proxy (issue #2290); só sessões de terminal são comprimidas.
 
+### Mesmo kit no Claude Code (plugin `kit-global`)
+
+A pasta `global/` também é um plugin do Claude Code, publicado pelo marketplace na raiz deste repositório. Skills, agentes e `/entregar` saem dos mesmos arquivos do opencode, sem cópia:
+
+```bash
+claude plugin marketplace add pauloborgesccb/opencode-template
+```
+
+```bash
+claude plugin install kit-global@opencode-template
+```
+
+Atualização: `claude plugin marketplace update opencode-template`. No Claude Code o comando vira `/kit-global:entregar`. Ficam de fora o `AGENTS.md` global (copie as regras para o seu `~/.claude/CLAUDE.md`), a tool `pdf.ts` e as allowlists de bash dos agentes; dos agentes só vale a trava de escrita (`disallowedTools`). Ao subir versão, incremente `version` em `global/.claude-plugin/plugin.json`.
+
 ## Acesso remoto (`opencode web`)
 
 Para usar o opencode pelo navegador (inclusive do celular):

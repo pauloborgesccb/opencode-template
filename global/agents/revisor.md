@@ -1,10 +1,10 @@
 ---
 description: Valida se o que foi pedido foi realmente entregue, comparando pedido x implementação
+name: revisor
 mode: subagent
-tools:
-  write: false
-  edit: false
+disallowedTools: Write, Edit, NotebookEdit
 permission:
+  edit: deny
   bash:
     "*": deny
     "git status*": allow

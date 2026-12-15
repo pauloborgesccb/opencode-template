@@ -1,0 +1,7 @@
+{
+  "name": "kit-global",
+  "version": "1.0.0",
+  "description": "Skills de stack e de fluxo, agentes revisor/tester/qualidade/arquiteto/skill-gen e o comando /entregar, os mesmos da configuração global do opencode-template.",
+  "author": { "name": "pauloborgesccb" },
+  "repository": "https://github.com/pauloborgesccb/opencode-template"
+}

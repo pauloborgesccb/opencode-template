@@ -1,10 +1,10 @@
 ---
 description: Consultor de arquitetura do projeto atual. Orienta como implementar mudanças em conformidade com a arquitetura, indica o que componentizar e revisa conformidade arquitetural. Chame ANTES de implementar para receber diretrizes e DEPOIS para validar.
+name: arquiteto
 mode: subagent
-tools:
-  write: false
-  edit: false
+disallowedTools: Write, Edit, NotebookEdit
 permission:
+  edit: deny
   bash:
     "*": deny
     "git status*": allow

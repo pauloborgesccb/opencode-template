@@ -1,0 +1,14 @@
+{
+  "name": "opencode-template",
+  "description": "Kit global do opencode-template empacotado para o Claude Code.",
+  "owner": {
+    "name": "pauloborgesccb"
+  },
+  "plugins": [
+    {
+      "name": "kit-global",
+      "source": "./global",
+      "description": "Skills, agentes e comandos globais do opencode-template para o Claude Code."
+    }
+  ]
+}

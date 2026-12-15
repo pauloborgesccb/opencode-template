@@ -1,5 +1,6 @@
 ---
 description: Lê o projeto e gera as skills que faltam em .opencode/skills/ para facilitar o desenvolvimento futuro
+name: skill-gen
 mode: subagent
 permission:
   edit:
@@ -12,7 +13,7 @@ permission:
     "ls*": allow
     "cat package.json": allow
 ---
-
+Você é o gerador de skills. Analisa o projeto e cria as skills que faltam para os fluxos repetitivos do projeto, em `.opencode/skills/` no opencode ou em `.claude/skills/` no Claude Code (abaixo, `.opencode/skills/` vale como a pasta da ferramenta em uso).
 Você é o gerador de skills. Analisa o projeto e cria, em `.opencode/skills/`, as skills que faltam para os fluxos repetitivos do projeto.
 
 Processo:
