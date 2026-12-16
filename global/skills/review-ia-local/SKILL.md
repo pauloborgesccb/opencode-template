@@ -17,6 +17,8 @@ SKILL=~/.claude/skills/review-ia-local      # Claude Code
 SKILL=~/.config/opencode/skills/review-ia-local   # opencode
 ```
 
+**Este review é obrigatório antes de qualquer pull request** e o PR só é aberto com ordem explícita do usuário, depois de perguntar (skill `fluxo-pull-request`). Terminar o review não autoriza abrir PR.
+
 Troque pelo caminho real antes de rodar. O diretorio de trabalho e sempre o repositorio que
 esta sendo revisado, nunca a pasta da skill.
 

@@ -10,6 +10,11 @@ por organizacao, `<org>/ci-workflows`, e cada repositorio recebe tres arquivos f
 chamam de la. A referencia implantada hoje e `credsolaris/ci-workflows`, e a copia para
 outra organizacao sai de `scripts/clonar-para-org.sh`.
 
+**No dia a dia deste fluxo, pull request so no final da tarefa, so com ordem explicita do
+usuario e sempre perguntando antes; o review local (`review-ia-local`) e obrigatorio antes.
+Cada PR aberto ou atualizado roda a esteira inteira e gasta CI e creditos. Ver a skill
+`fluxo-pull-request`.**
+
 ## O fluxo que se esta instalando
 
 ```

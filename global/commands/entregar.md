@@ -14,6 +14,9 @@ Processo obrigatório:
 3. Se QUALQUER passo falhar: leia o erro, corrija e volte ao passo 2. Repita até tudo passar (máximo 5 ciclos; se não convergir, pare e reporte o que está travado com o erro completo).
 4. Com tudo verde, acione o subagent `revisor` para conferir se o pedido foi cumprido por completo.
 5. Acione o subagent `tester` para prova independente de funcionamento.
-6. Reporte: o que foi feito, saída das verificações, veredito do revisor e do tester.
+6. Rode o review local (skill `review-ia-local`) sobre o diff e corrija os achados.
+7. Reporte: o que foi feito, saída das verificações, veredito do revisor, do tester e do review local.
+
+Nunca abra pull request ou merge request: isso só acontece com ordem explícita do usuário, depois de perguntar (skill `fluxo-pull-request`).
 
 Nunca declare concluído com verificação falhando. Nunca pergunte "o que fazer a seguir": termine o ciclo e reporte.

@@ -11,5 +11,6 @@ Passos:
 3. Agrupe as mudanças em um commit coeso. Se houver mudanças sem relação entre si, avise antes de seguir.
 4. Escreva a mensagem no padrão observado no histórico.
 5. Não faça push.
+6. Nunca abra pull request (skill `fluxo-pull-request`).
 
 Contexto extra: $ARGUMENTS

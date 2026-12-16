@@ -42,6 +42,13 @@ Nunca acione dois subagents para a mesma pergunta. Cada um tem dono único:
 - Arquitetura, reuso e componentização: `arquiteto`.
 - Criar skills do projeto: `skill-gen`.
 
+## Pull request (crítico, sem exceção)
+
+- Nunca abra pull request ou merge request por conta própria. Só no FINAL da tarefa e só com ordem explícita do usuário.
+- Sempre pergunte "Abro o pull request?" antes, mesmo com tudo verde. Autorização para commit ou push não autoriza PR.
+- Antes de perguntar, rode obrigatoriamente o review local (skill `review-ia-local`) e corrija os achados.
+- Cada PR aberto ou atualizado roda a esteira inteira (CI, review por IA pago): nada de PR cedo, draft ou push commit a commit. Detalhes na skill `fluxo-pull-request`.
+
 ## Convenções
 
 - Responda em português.
