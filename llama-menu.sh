@@ -13,10 +13,12 @@ MODELS_DIR="$HOME/.lmstudio/models"
 
 # ===== COMANDOS: atalho|arquivo|descrição =====
 COMANDOS=(
-  "qwen27|Qwen3.8-27B-UD-IQ3_S.gguf|driver principal (opencode)"
+  "qwen27|Qwen3.8-27B-UD-IQ3_S.gguf|ex-default, 6/6 com thinking"
   "qwen27-fast|Qwen3.8-27B-UD-IQ3_S.gguf|27B SEM thinking (browser, tarefas mecânicas)"
   "coder|Qwen3-Coder-30B-A3B-Instruct-UD-Q3_K_XL.gguf|código MoE, rápido"
   "qwen35|Qwen3.6-35B-A3B-MTP-UD-IQ3_S.gguf|MoE 35B + MTP speculative"
+  "qwen4-35q4-budget|Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf|driver principal (opencode): Qwen4 Q4 + teto de raciocínio"
+  "qwen4-35q4|Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf|Qwen4 35B em Q4_K_XL (mais experts na RAM)"
   "qwen4|Qwen3.5-4B-Q4_K_M.gguf|ultra-rápido"
   "gemma12|gemma-4-12B-it-QAT-Q4_0.gguf|generalista"
   "qwen9|Qwen3.5-9B-MTP-Q8_0.gguf|rápido e preciso (Q8 + MTP)"
@@ -107,6 +109,16 @@ case "${ALIAS,,}" in
                           XTRA=(--n-cpu-moe 8) ;;  # experts de 8 camadas na RAM: libera ~2 GiB de VRAM
   qwen3.6-35b-a3b-mtp*)   TEMP=0.6;  TOPP=0.95; TOPK=20
                           XTRA=(--spec-type draft-mtp --spec-draft-n-max 2 --n-cpu-moe 16) ;;
+  qwen4-35b-a3b*)         TEMP=1.0;  TOPP=0.95; TOPK=20     # recomendação Qwen (thinking)
+                          # Qwen4 final (tokenizer qwen4) só no llama.cpp upstream >= PR #33626; o LM Studio 2.73
+                          # tem só a versão experimental (qwen4exp). Tabela engram (arquivo 2/2) fica na RAM.
+                          BIN="$HOME/llama.cpp-b13435/llama-b13435/llama-server"
+                          # atenção híbrida (DeltaNet + sparse): KV barato, 64k custa +226MB sobre 32k.
+                          # Com 32k o opencode (~22k de prompt) estoura no 1º raciocínio longo (reason=length)
+                          CTX=65536
+                          NCMOE=20; [[ "${ALIAS,,}" == *q4_k_xl* ]] && NCMOE=26   # Q4 é 6GB maior: mais experts na RAM
+                          XTRA=(--spec-type draft-mtp --spec-draft-n-max 2 --n-cpu-moe "$NCMOE"
+                                -ot per_layer_token_embd=CPU) ;;
   qwen3.5-9b-mtp*)        TEMP=0.7;  TOPP=0.8;  TOPK=20
                           XTRA=(--spec-type draft-mtp --spec-draft-n-max 2) ;;
   qwen3.5-*)              TEMP=0.7;  TOPP=0.8;  TOPK=20 ;;
@@ -118,6 +130,13 @@ esac
 if [ "${ATALHO:-}" = "qwen27-fast" ]; then
   TEMP=0.7; TOPP=0.8
   XTRA+=(--reasoning off)
+fi
+
+# atalho qwen4-35-budget: teto de 8192 tokens de raciocínio por resposta. Sem ele o Qwen4
+# escreve o projeto inteiro no pensamento e estoura os 16384 de saída antes de usar tool (3/6 rodadas)
+if [[ "${ATALHO:-}" == qwen4-35*-budget ]]; then
+  XTRA+=(--reasoning-budget 8192
+         --reasoning-budget-message "Stop planning. Act now with tool calls, one step at a time.")
 fi
 
 echo

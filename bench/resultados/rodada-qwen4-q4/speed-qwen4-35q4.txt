@@ -1,0 +1,15 @@
+modelo: qwen4-35q4 | VRAM usada: 14166 MiB | RAM do llama-server: 13,2 GiB
+cenario  rep  prompt_n  prefill_tok_s  gen_n  decode_tok_s  draft_n  draft_aceitos
+chat     1    40        85             1024   49.6          1045     500
+codigo   1    48        119            2048   54.8          1756     1168
+longo    1    11324     924            512    54.6          441      290
+chat     2    40        110            1024   48.8          1027     509
+codigo   2    48        116            2048   55.6          1819     1137
+longo    2    11324     950            512    53.1          467      277
+chat     3    40        111            1024   50.6          1008     519
+codigo   3    48        119            2048   55            1841     1126
+longo    3    11324     952            512    52.7          474      273
+--- médias por cenário ---
+codigo  prefill     118 tok/s | decode   54,7 tok/s | aceitação MTP 63%
+chat    prefill     102 tok/s | decode   49,0 tok/s | aceitação MTP 50%
+longo   prefill     942 tok/s | decode   53,0 tok/s | aceitação MTP 61%

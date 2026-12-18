@@ -100,7 +100,8 @@ Baseado em medição própria (ver [bench/](../bench/)), não em opinião:
 
 | Situação | Modelo | Por quê |
 |---|---|---|
-| Tarefa autônoma SEM rede de proteção | `qwen27` (thinking) | 6/6 em 2/2 rodadas; é o seguro contra a falha silenciosa |
+| Tarefa autônoma SEM rede de proteção (**default**) | `qwen4-35q4-budget` | 18/18 em 3 rodadas, 10-21 min (o `qwen27` leva 19-28); exige llama.cpp b13435 |
+| Alternativa sem dependência do llama.cpp upstream | `qwen27` (thinking) | 6/6 em 2/2 rodadas |
 | Tarefa autônoma COM verificação (`/entregar`, CI, testes) | `qwen27-fast` | 6/6 em 2/3 rodadas e 2-4x mais rápido; a verificação pega o 1/3 que desiste cedo e basta re-rodar |
 | Dev interativo, humano revisando | `coder` | 4/6 em 497s, direto, sem token de raciocínio |
 | Browser (BrowserOS/Playwright) e tarefas mecânicas | `coder` ou `qwen27-fast` | Thinking em browser = 30k tokens para abrir uma página |

@@ -24,7 +24,7 @@ O bench.sh: sobe o modelo (com /metrics), cria pasta limpa `run-<modelo>/` com p
 
 Mais 1 critério manual (reatividade da UI). O validate.sh mata processos nas portas 4000/4001 antes e depois (sem isso, o backend de uma rodada anterior gera PASS falso).
 
-## Resultados obtidos (RTX 5080 16GB, set/2026)
+## Resultados obtidos (RTX 5080 16GB, set-dez/2026)
 
 Servidor: [`../llama-menu.sh`](../llama-menu.sh) (llama-server), que aplica os parâmetros por modelo automaticamente. Comum a todos: flash-attn, offload total (`-ngl 999`), `--ubatch-size 1024`, `--jinja`. KV cache: K sempre q8_0; V q8_0 quando o GGUF < 8 GiB, senão q4_0. Contexto: 61440, reduzido a 32768 quando o GGUF >= 12 GiB.
 
@@ -32,6 +32,8 @@ Servidor: [`../llama-menu.sh`](../llama-menu.sh) (llama-server), que aplica os p
 |---|---|---|---|---|---|---|---|---|
 | `qwen27` | Qwen3.8-27B | UD-IQ3_S (3.4 bpw, 11.2 GiB) | 61440 | q8_0/q4_0 | 0.6 / 0.95 / 20 | MTP nativo, draft 2 | **6/6 (2x)** | **89.1** (56.5 sem MTP) |
 | `qwen35` | Qwen3.6-35B-A3B (MoE 3B ativos) | UD-IQ3_S MTP (14.3 GiB) | 32768 | q8_0/q4_0 | 0.6 / 0.95 / 20 | MTP draft 2, `--n-cpu-moe 16` | 4/6 | 142.2 |
+| `qwen4-35` | Qwen4-35B-A3B (MoE 3B ativos + engram 20B) | UD-IQ3_S (17.0 GiB + tabela 10.7 GiB na RAM) | 65536 | q8_0/q4_0 | 1.0 / 0.95 / 20 | MTP draft 2, `--n-cpu-moe 20`, llama.cpp b13435 | 5/6, 6/6, 0/6 | 40-46 |
+| `qwen4-35q4` | Qwen4-35B-A3B | UD-Q4_K_XL (23.0 GiB + mesma tabela) | 65536 | q8_0/q4_0 | 1.0 / 0.95 / 20 | MTP draft 2, `--n-cpu-moe 26`, llama.cpp b13435 | 6/6, 0/6, 0/6 | 49-55 |
 | `coder` | Qwen3-Coder-30B-A3B (MoE) | UD-Q3_K_XL (12.9 GiB) | 32768 | q8_0/q4_0 | 0.7 / 0.8 / 20, repeat 1.05 | `--n-cpu-moe 8` | 4/6 | 85.2 |
 | `qwen4` | Qwen3.5-4B | Q4_K_M (2.6 GiB) | 61440 | q8_0/q8_0 | 0.7 / 0.8 / 20 | mmproj disponível | 3/6 | 175.6 |
 | `qwen9` | Qwen3.5-9B | **Q8_0 MTP (9.1 GiB)** | 61440 | q8_0/q4_0 | 0.7 / 0.8 / 20 | MTP draft 2 | **4/6** | 135.1 |
@@ -42,6 +44,45 @@ Servidor: [`../llama-menu.sh`](../llama-menu.sh) (llama-server), que aplica os p
 Aprendizado de quantização que os dados sustentam: quant dinâmico (UD) em 3 bits de modelo grande > quant estático em 3-4 bits de modelo menor (o 27B UD-IQ3_S gabaritou; o Devstral 24B Q3_K_L estático, testado antes do harness, era inutilizável). QAT (gemma) preserva bem o Q4_0, mas não salva instruction-following fraco.
 
 Placares por rodada em [resultados/](resultados/). 
+
+## Capítulo Qwen4-35B-A3B (dez/2026)
+
+Duas quants da unsloth, 3 rodadas de qualidade cada (lição 8) + medição de velocidade com [speed.sh](speed.sh) (3 cenários × 3 repetições, sem cache de prompt). Orquestração idempotente em [qwen4-tudo.sh](qwen4-tudo.sh); dados brutos em [resultados/rodada-qwen4-iq3](resultados/rodada-qwen4-iq3/) e [resultados/rodada-qwen4-q4](resultados/rodada-qwen4-q4/).
+
+**Qualidade (placar automático, 6 critérios)**
+
+| Quant | R1 | R2 | R3 | Média | Rodadas que terminaram: tempo / tokens gerados |
+|---|---|---|---|---|---|
+| UD-IQ3_S | 5/6 (frontend não buildou) | **6/6** | 0/6 | 3.7/6 | 1374s / 49k; 972s / 41k |
+| UD-Q4_K_XL | **6/6** | 0/6 | 0/6 | 2.0/6 | **725s / 32k** |
+| **UD-IQ3_S + `--reasoning-budget 8192`** (`qwen4-35-budget`), 6 rodadas | 5/6 (timeout 30 min, frontend), 6/6, 6/6 | 6/6, 6/6, 6/6 | | **35/36** | 702-1051s / 29-46k |
+| **UD-Q4_K_XL + `--reasoning-budget 8192`** (`qwen4-35q4-budget`) | **6/6** | **6/6** | **6/6** | **18/18** | **586s**, 706s, 1235s / 29-44k |
+| ref. `qwen27` | 6/6 | 6/6 | | 6/6 | 19-28 min / 30-50k |
+| ref. `qwen35` | 4/6 | | | 4/6 (n=1; o 3/6 da rodada refino usou outro guardrail) | 888s |
+
+Todos os 0/6 têm a mesma causa (`reason: length` no banco do opencode): no PRIMEIRO passo o modelo escreve o projeto inteiro dentro do raciocínio (~60k caracteres de código) e bate o teto de 16384 tokens de saída antes de chamar qualquer ferramenta. Não é loop degenerado nem crash. Quando não cai nisso, gabarita, e a Q4_K_XL fez o 6/6 mais rápido de todo o benchmark (12 min).
+
+**Velocidade (médias de 3 repetições)**
+
+| Quant | VRAM parada / pico 60k ctx | RAM do processo | Decode chat / código / contexto 11k | Prefill 11k | Aceitação MTP |
+|---|---|---|---|---|---|
+| UD-IQ3_S (`--n-cpu-moe 20`) | 13.5 / 14.1 GB | 7.8 GB | 40.0 / 46.0 / 43.3 tok/s | 1400 tok/s | 48-64% |
+| UD-Q4_K_XL (`--n-cpu-moe 26`) | 14.2 / 14.8 GB | 13.2 GB | 49.0 / 54.7 / 53.0 tok/s | 942 tok/s | 50-63% |
+
+A Q4_K_XL decodifica ~20% MAIS rápido mesmo com mais experts na RAM (hipótese, não medida isoladamente: IQ3_S é cara de dequantizar na CPU; K-quant é barata). O prefill segue o contrário, porque prefill é dominado pela GPU. Ambas ficam bem abaixo do `qwen35` (142 tok/s): o arquivo principal não cabe nos 16GB e o decode passa a depender da RAM.
+
+**Configuração que funcionou (e as armadilhas que custaram rodadas inválidas)**
+
+1. LM Studio 2.73 só tem a arquitetura experimental (`qwen4exp`) e falha com `unknown pre-tokenizer type: 'qwen4'`. Precisa de llama.cpp upstream com o PR #33626 (usado: release oficial b13435 CUDA 12.8, hash conferido).
+2. Cada quant são 2 arquivos: o 2º é a tabela de n-gramas (engram, 11.5 GB) e vai para a RAM com `-ot per_layer_token_embd=CPU`. É byte a byte igual em todas as quants até Q4_K_XL (mesmo SHA256): baixe uma vez e use hardlink.
+3. Contexto 32768 é insuficiente: o opencode manda ~22k de prompt e sobra pouco para o raciocínio, o que gerava `length` já no 1º passo. Com atenção híbrida o KV é barato: 64k custa só +226 MB.
+4. VRAM "parada" mente: com `--n-cpu-moe 16` o modelo subia em 15.2 GB e dava CUDA OOM no 1º prompt de 22k. Calibre com prompt de 60k e exija pico ≤ ~14.8 GB.
+
+**Teto de raciocínio resolveu.** Com `--reasoning-budget 8192` + `--reasoning-budget-message "Stop planning. Act now with tool calls, one step at a time."` (atalho `qwen4-35-budget`), a IQ3_S foi de 3.7/6 para **5.7/6**: nenhum 0/6, dois 6/6 em ~12 min (metade do tempo do `qwen27`) e um 5/6 por timeout no frontend. O raciocínio é cortado por resposta, não por tarefa: o modelo continua pensando a cada passo, só não escreve o projeto inteiro de uma vez.
+
+A IQ3_S foi removida do disco após este veredito (atalhos `qwen4-35` e `qwen4-35-budget` saíram do llama-menu). `qwen4-35q4-budget` virou o default do opencode.
+
+Veredito final (9 rodadas com budget): o Qwen4-35B-A3B com teto de raciocínio empata com o `qwen27` em confiabilidade (IQ3_S 35/36 em 6 rodadas; Q4_K_XL 18/18 em 3) e termina em 10-17 min, contra 19-28. A **Q4_K_XL é a escolhida**: mesmo placar, decode ~20% maior (49-55 vs 40-46 tok/s) e a rodada mais rápida de todo o benchmark (586s). O custo é 13 GB de RAM contra 8 GB, irrelevante com 62 GB. Ressalva: o 5/6 da IQ3_S foi timeout, não erro de código, e a diferença de qualidade entre as quants não aparece nesta tarefa.
 
 ## Lições (importam mais que o placar)
 

@@ -70,6 +70,15 @@
           "attachment": false,
           "limit": { "context": 45056, "output": 16384 }
         },
+        // default: servidor via `~/llama-menu.sh qwen4-35q4-budget` (Q4_K_XL + reasoning-budget, 18/18 no bench)
+        "qwen4-35b-a3b": {
+          "id": "qwen4-35b-a3b",
+          "name": "Qwen4 35B A3B (llama)",
+          "reasoning": true,
+          "tools": true,
+          "attachment": false,
+          "limit": { "context": 65536, "output": 16384 }
+        },
         "qwen3.6-35b-a3b-mtp": {
           "id": "qwen3.6-35b-a3b-mtp",
           "name": "Qwen3.6 35B A3B MTP (llama)",
@@ -127,7 +136,7 @@
       "type": "remote"
     }
   },
-  "model": "llamacpp/qwen3.8-27b-ud-iq3_s",
+  "model": "llamacpp/qwen4-35b-a3b",
   "small_model": "llamacpp/qwen3.5-9b-mtp",
   // billion-context: compressão incremental de contexto (tools compress/
   // decompress/search_context/acp_status + /acp). Requer o proxy instalado:
