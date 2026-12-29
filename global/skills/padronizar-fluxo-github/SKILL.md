@@ -177,7 +177,7 @@ ORG=<org> REPOS_PADRAO='<repo> <repo>' ci-workflows/scripts/proteger-branches.sh
 
 ## Armadilhas que ja custaram caro
 
-Sao vinte e sete, e cada uma custou pelo menos um ciclo de push e espera.
+Sao vinte e nove, e cada uma custou pelo menos um ciclo de push e espera.
 
 1. **`default_workflow_permissions: read` na organizacao.** Workflow reutilizavel que pede
    `pull-requests: write` derruba o run em `startup_failure`, **sem log nenhum**. O job que
@@ -320,6 +320,26 @@ Sao vinte e sete, e cada uma custou pelo menos um ciclo de push e espera.
     `gh api repos/<org>/<repo>/actions/variables`: variavel vazia com job `skipped` nao e
     defeito, e ambiente que ainda nao existe. E diga ao time, porque "protegido" ali quer
     dizer outra coisa: a protecao de entrega so morde quando o espelho sair.
+
+28. **O Actions cobra no minimo um minuto por job.** Regra de segundos em job proprio custa
+    um minuto inteiro a cada evento de pull request. Na credsolaris o Padroes tinha tres
+    jobs (nome da branch, titulo, commit) e respondia por ~45% dos minutos faturados, com
+    menos de 30s de trabalho. Por isso o `validar-padroes.yml` e **um job so** com um step
+    por regra, cada step com `if: ${{ !cancelled() }}` para mostrar todas as quebras de uma
+    vez. O check obrigatorio e `Padroes / Padroes`. Ao migrar uma org que ja tinha os tres
+    checks antigos, troque os `required_status_checks` dos rulesets logo depois de mover a
+    `v1`, senao todo PR novo espera para sempre check que nao existe mais. Para medir onde
+    vai o gasto: `gh api /organizations/<id>/settings/billing/usage?year=&month=` por repo e
+    a API de jobs por run, somando o teto em minutos de cada job.
+
+29. **Portao e review sao pulados na promocao para `staging`.** O mesmo codigo ja passou
+    pelo PR da `develop` e passa de novo no da `main`, que e o portao de producao. O pulo e
+    por `if` de job (input `pular_em_bases`, padrao `staging`) e vale **so** quando o
+    `head_ref` tem o segmento `/<base>/`. A condicao e estreita de proposito por causa da
+    armadilha 3: job pulado conta como sucesso, e o `pr.yml` nao roda em `edited`. Um PR de
+    `develop` para `staging` redirecionado para `main` levaria o verde pulado para producao.
+    Com a branch `<CHAVE>/staging/...` isso nao acontece porque o Padroes, que roda em
+    `edited`, recusa base incoerente com o nome.
 
 ## O que depende de gente, e nao de script
 
